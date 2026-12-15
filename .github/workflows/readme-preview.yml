@@ -1,0 +1,38 @@
+name: Render README media on Windows
+on:
+  push:
+    branches: [docs-preview/v018-native-capture]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Capture actual Kumori Win32 paint and animation with synthetic fixtures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:KUMORI_README_CAPTURE = Join-Path $env:RUNNER_TEMP 'kumori-png'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'kumori-anonymous'
+          New-Item -Force -ItemType Directory $env:KUMORI_README_CAPTURE, $env:LOCALAPPDATA | Out-Null
+          'Native capture uses no App::new, accounts, library data, desktop pixels, or online cover requests.'
+          Get-ChildItem "$env:WINDIR\Fonts" | Where-Object { $_.Name -match 'simsun|msyh|simsong|deng|meiryo' } | Select-Object -ExpandProperty Name
+          Add-Content -Encoding utf8 -Path src/ui/native.rs -Value ('\n#[cfg(test)]\n#[path = "../../.github/readme-preview/native-fixture.rs"]\nmod doc_demo;'.Replace('\n', [Environment]::NewLine))
+          Add-Content -Encoding utf8 -Path src/ui/cover_transition.rs -Value ('\n#[cfg(test)]\ninclude!("../../.github/readme-preview/cover-tap.rs");'.Replace('\n', [Environment]::NewLine))
+          Add-Content -Encoding utf8 -Path src/ui/lyric_follow.rs -Value ('\n#[cfg(test)]\ninclude!("../../.github/readme-preview/lyric-tap.rs");'.Replace('\n', [Environment]::NewLine))
+          Add-Content -Encoding utf8 -Path src/ui/settings.rs -Value ('\n#[cfg(test)]\ninclude!("../../.github/readme-preview/settings-tap.rs");'.Replace('\n', [Environment]::NewLine))
+          cargo test --locked --target x86_64-pc-windows-msvc readme_render_released_app -- --nocapture --ignored
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem $env:KUMORI_README_CAPTURE | Group-Object DirectoryName | Select-Object Count, Name
+      - name: Keep anonymous native client frames
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kumori-readme-native-frames
+          path: ${{ runner.temp }}/kumori-png
+          if-no-files-found: error
+          retention-days: 3
