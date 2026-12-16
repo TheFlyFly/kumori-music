@@ -1,0 +1,36 @@
+name: Capture native Kumori multiplayer walkthroughs on Windows
+on:
+  push:
+    branches: [docs-capture-multiplayer-v016]
+    paths: ['.github/readme-multiplayer/**', '.github/workflows/docs-capture-multiplayer-v016.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.repository == 'TheFlyFly/kumori-music' && github.ref == 'refs/heads/docs-capture-multiplayer-v016'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Render isolated native Win32 stages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:KUMORI_MULTIPLAYER_PNG = Join-Path $env:RUNNER_TEMP 'kumori-multiplayer-png'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'kumori-multiplayer-anonymous'
+          New-Item -Force -ItemType Directory $env:KUMORI_MULTIPLAYER_PNG, $env:LOCALAPPDATA | Out-Null
+          python .github/readme-multiplayer/prepare.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --target x86_64-pc-windows-msvc readme_capture_multiplayer -- --ignored --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-ChildItem -LiteralPath $env:KUMORI_MULTIPLAYER_PNG -File -Filter '*.png').Count -ne 17) { throw 'Expected precisely 17 anonymous rendered images' }
+      - name: Keep only the 17 anonymous PNG frames
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: kumori-v016-multiplayer-native-frames
+          path: ${{ runner.temp }}/kumori-multiplayer-png/*.png
+          if-no-files-found: error
+          retention-days: 2
+
