@@ -1,0 +1,36 @@
+name: Capture native Together Listen demo on Windows
+on:
+  push:
+    branches: [docs-capture-v016-together]
+    paths: ['.github/readme-together/**', '.github/workflows/docs-capture-v016-together.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.repository == 'TheFlyFly/kumori-music' && github.ref == 'refs/heads/docs-capture-v016-together'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Render isolated native Win32 stages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:KUMORI_TOGETHER_PNG = Join-Path $env:RUNNER_TEMP 'kumori-together-png'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'kumori-together-anonymous'
+          New-Item -Force -ItemType Directory $env:KUMORI_TOGETHER_PNG, $env:LOCALAPPDATA | Out-Null
+          python .github/readme-together/prepare.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --target x86_64-pc-windows-msvc readme_capture_together -- --ignored --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-ChildItem -LiteralPath $env:KUMORI_TOGETHER_PNG -File -Filter '*.png').Count -ne 6) { throw 'Expected precisely six anonymous rendered images' }
+      - name: Keep only the six anonymous PNG frames
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: kumori-v016-together-native-frames
+          path: ${{ runner.temp }}/kumori-together-png/*.png
+          if-no-files-found: error
+          retention-days: 2
+
